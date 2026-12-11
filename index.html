@@ -128,6 +128,35 @@
       .picker-layout { grid-template-columns: 1fr; }
     }
 
+    #pickerPanel, #resultsPanel {
+      scroll-margin-top: 78px;
+    }
+
+    .mobile-jump-btn {
+      display: none;
+    }
+
+    @media (max-width: 880px) {
+      .mobile-jump-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        position: fixed;
+        right: 16px;
+        bottom: 18px;
+        z-index: 30;
+        background: var(--surface-2);
+        border: 1px solid var(--accent);
+        color: var(--accent);
+        padding: 9px 14px;
+        border-radius: 999px;
+        font-size: 0.82rem;
+        font-weight: 700;
+        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+        cursor: pointer;
+      }
+    }
+
     .panel {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -518,7 +547,7 @@
     <!-- TAB 1: OUTFIT FINDER -->
     <section id="tab-picker" class="view active">
       <div class="picker-layout">
-        <div class="panel">
+        <div class="panel" id="pickerPanel">
           <div class="panel-title">
             <span>1. Pick Any Item</span>
             <div style="display:flex;gap:6px;align-items:center;">
@@ -535,7 +564,7 @@
           <div class="item-list" id="pickerItemList"></div>
         </div>
 
-        <div class="panel">
+        <div class="panel" id="resultsPanel">
           <div class="controls-bar">
             <div>
               <div class="panel-title" style="margin-bottom:4px;">2. Valid Outfits From Your Closet</div>
@@ -557,8 +586,12 @@
           <div id="excludedBar" class="excluded-bar"></div>
 
           <div id="outfitResults" class="outfit-grid"></div>
+          <div id="showAllWrap" style="margin-top:14px;text-align:center;display:none;">
+            <button type="button" class="btn" id="showAllBtn">Show All Outfits</button>
+          </div>
         </div>
       </div>
+      <button type="button" class="mobile-jump-btn" id="mobileJumpBtn">↑ Change Item</button>
     </section>
 
     <!-- TAB 2: SAVED LOOKS -->
@@ -773,6 +806,7 @@
     let weatherFilter = "all";
     let invFilter = "all";
     let excludedIds = [];
+    let showAllOutfits = false;
 
     function parseGistId(input) {
       const trimmed = (input || "").trim();
@@ -1070,11 +1104,15 @@
         };
         btn.onclick = () => {
           selectedItemId = item.id;
+          showAllOutfits = false;
           excludedIds = excludedIds.filter(id => id !== item.id);
           document.getElementById("clearSelectionBtn").style.display = "inline-block";
           renderExcludedBar();
           renderPickerList();
           renderOutfitResults();
+          if (window.innerWidth <= 880) {
+            document.getElementById("resultsPanel").scrollIntoView({ behavior: "smooth", block: "start" });
+          }
         };
         container.appendChild(btn);
       });
@@ -1171,25 +1209,41 @@
     function renderOutfitResults(shuffledSingle = null) {
       const grid = document.getElementById("outfitResults");
       const sub = document.getElementById("resultsSubtitle");
+      const showAllWrap = document.getElementById("showAllWrap");
+      const showAllBtn = document.getElementById("showAllBtn");
       grid.innerHTML = "";
 
       if (shuffledSingle) {
         sub.textContent = "Shuffled 1 ready-to-wear outfit:";
+        if (showAllWrap) showAllWrap.style.display = "none";
         grid.appendChild(createOutfitCard(shuffledSingle, true));
         return;
       }
 
       const outfits = generateOutfits(selectedItemId);
       const selectedItem = closet.find(i => i.id === selectedItemId);
+      const visible = showAllOutfits ? outfits : outfits.slice(0, 48);
+      const laundrySuffix = laundryIds.length ? ` · ${laundryIds.length} in laundry excluded` : "";
 
       if (selectedItem) {
         if (laundryIds.includes(selectedItem.id)) {
           sub.textContent = `"${selectedItem.name}" is marked In Laundry — click "In Laundry" to make it available`;
+        } else if (outfits.length > visible.length) {
+          sub.textContent = `Showing ${visible.length} of ${outfits.length} valid outfits using "${selectedItem.name}"${laundrySuffix}`;
         } else {
-          sub.textContent = `${outfits.length} valid outfits using "${selectedItem.name}"${laundryIds.length ? ` · ${laundryIds.length} in laundry excluded` : ""}`;
+          sub.textContent = `${outfits.length} valid outfits using "${selectedItem.name}"${laundrySuffix}`;
         }
       } else {
-        sub.textContent = `Showing ${Math.min(outfits.length, 48)} of ${outfits.length} total combinations${laundryIds.length ? ` · ${laundryIds.length} in laundry excluded` : ""}`;
+        sub.textContent = `Showing ${visible.length} of ${outfits.length} total combinations${laundrySuffix}`;
+      }
+
+      if (showAllWrap && showAllBtn) {
+        if (outfits.length > 48 && !showAllOutfits) {
+          showAllWrap.style.display = "block";
+          showAllBtn.textContent = `Show All ${outfits.length} Outfits`;
+        } else {
+          showAllWrap.style.display = "none";
+        }
       }
 
       if (outfits.length === 0) {
@@ -1197,7 +1251,7 @@
         return;
       }
 
-      outfits.slice(0, 48).forEach(o => grid.appendChild(createOutfitCard(o, true)));
+      visible.forEach(o => grid.appendChild(createOutfitCard(o, true)));
     }
 
     function renderSaved() {
@@ -1281,6 +1335,7 @@
         document.querySelectorAll("#weatherPills .pill").forEach(x => x.classList.remove("active"));
         p.classList.add("active");
         weatherFilter = p.dataset.weather;
+        showAllOutfits = false;
         renderOutfitResults();
       };
     });
@@ -1304,9 +1359,19 @@
 
     document.getElementById("clearSelectionBtn").onclick = () => {
       selectedItemId = null;
+      showAllOutfits = false;
       document.getElementById("clearSelectionBtn").style.display = "none";
       renderPickerList();
       renderOutfitResults();
+    };
+
+    document.getElementById("showAllBtn").onclick = () => {
+      showAllOutfits = true;
+      renderOutfitResults();
+    };
+
+    document.getElementById("mobileJumpBtn").onclick = () => {
+      document.getElementById("pickerPanel").scrollIntoView({ behavior: "smooth", block: "start" });
     };
 
     document.getElementById("shuffleBtn").onclick = () => {
