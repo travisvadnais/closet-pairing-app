@@ -371,6 +371,63 @@
       text-transform: uppercase;
     }
 
+    .piece-name {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .exclude-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--muted);
+      border-radius: 5px;
+      padding: 1px 6px;
+      font-size: 0.72rem;
+      line-height: 1.3;
+      cursor: pointer;
+      flex-shrink: 0;
+      opacity: 0.65;
+      transition: 0.15s;
+    }
+
+    .exclude-btn:hover {
+      opacity: 1;
+      color: var(--red);
+      border-color: rgba(248, 113, 113, 0.4);
+      background: rgba(248, 113, 113, 0.12);
+    }
+
+    .excluded-bar {
+      display: none;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 14px;
+      padding: 8px 10px;
+      background: rgba(248, 113, 113, 0.06);
+      border: 1px solid rgba(248, 113, 113, 0.25);
+      border-radius: 9px;
+      font-size: 0.78rem;
+    }
+
+    .excluded-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: rgba(248, 113, 113, 0.14);
+      border: 1px solid rgba(248, 113, 113, 0.35);
+      color: var(--text);
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .excluded-chip:hover {
+      background: rgba(248, 113, 113, 0.24);
+    }
+
     .outfit-note {
       font-size: 0.76rem;
       color: var(--muted);
@@ -496,6 +553,8 @@
             <button class="pill" data-weather="cold">Cold Winter</button>
             <button class="pill" data-weather="smart">Date Night / Smart</button>
           </div>
+
+          <div id="excludedBar" class="excluded-bar"></div>
 
           <div id="outfitResults" class="outfit-grid"></div>
         </div>
@@ -713,6 +772,7 @@
     let selectedItemId = closet.find(i => i.category === "top")?.id || null;
     let weatherFilter = "all";
     let invFilter = "all";
+    let excludedIds = [];
 
     function parseGistId(input) {
       const trimmed = (input || "").trim();
@@ -934,7 +994,7 @@
     }
 
     function generateOutfits(filterItemId = null) {
-      const isClean = i => !laundryIds.includes(i.id);
+      const isClean = i => !laundryIds.includes(i.id) && !excludedIds.includes(i.id);
       const tops = closet.filter(i => i.category === "top" && isClean(i));
       const layers = [null, ...closet.filter(i => i.category === "layer" && isClean(i))];
       const bottoms = closet.filter(i => i.category === "bottom" && isClean(i));
@@ -1010,7 +1070,9 @@
         };
         btn.onclick = () => {
           selectedItemId = item.id;
+          excludedIds = excludedIds.filter(id => id !== item.id);
           document.getElementById("clearSelectionBtn").style.display = "inline-block";
+          renderExcludedBar();
           renderPickerList();
           renderOutfitResults();
         };
@@ -1018,12 +1080,54 @@
       });
     }
 
-    function createOutfitCard(o) {
+    function renderExcludedBar() {
+      const bar = document.getElementById("excludedBar");
+      if (!bar) return;
+      if (excludedIds.length === 0) {
+        bar.style.display = "none";
+        bar.innerHTML = "";
+        return;
+      }
+      bar.style.display = "flex";
+      bar.innerHTML = `<span style="color:var(--muted);font-weight:600;margin-right:2px;">Hidden:</span>`;
+      excludedIds.forEach(id => {
+        const item = closet.find(i => i.id === id);
+        if (!item) return;
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "excluded-chip";
+        chip.title = "Click to show again";
+        chip.textContent = `✕ ${item.name}`;
+        chip.onclick = () => {
+          excludedIds = excludedIds.filter(x => x !== id);
+          renderExcludedBar();
+          renderOutfitResults();
+        };
+        bar.appendChild(chip);
+      });
+      const clearBtn = document.createElement("button");
+      clearBtn.type = "button";
+      clearBtn.className = "pill";
+      clearBtn.style.marginLeft = "auto";
+      clearBtn.textContent = "Show All";
+      clearBtn.onclick = () => {
+        excludedIds = [];
+        renderExcludedBar();
+        renderOutfitResults();
+      };
+      bar.appendChild(clearBtn);
+    }
+
+    function createOutfitCard(o, allowExclude = false) {
       const isSaved = savedOutfits.some(s => s.sig === o.sig);
       const card = document.createElement("div");
       card.className = "outfit-card";
 
       const notes = [o.layer?.note, o.top.note].filter(Boolean).join(" · ");
+      const pieceRow = (role, item) => {
+        const canExclude = allowExclude && item.id !== selectedItemId;
+        return `<div class="piece-row"><span class="piece-role">${role}</span><span class="swatch" style="background:${COLOR_HEX[item.color]}"></span><span class="piece-name">${item.name}</span>${canExclude ? `<button type="button" class="exclude-btn" data-id="${item.id}" title="Hide outfits with ${item.name}">✕</button>` : ""}</div>`;
+      };
 
       card.innerHTML = `
         <div class="outfit-header">
@@ -1031,13 +1135,23 @@
           <button class="star-btn ${isSaved ? "saved" : ""}" title="Save outfit">${isSaved ? "★" : "☆"}</button>
         </div>
         <div class="outfit-pieces">
-          ${o.layer ? `<div class="piece-row"><span class="piece-role">Layer</span><span class="swatch" style="background:${COLOR_HEX[o.layer.color]}"></span><span>${o.layer.name}</span></div>` : ""}
-          <div class="piece-row"><span class="piece-role">Top</span><span class="swatch" style="background:${COLOR_HEX[o.top.color]}"></span><span>${o.top.name}</span></div>
-          <div class="piece-row"><span class="piece-role">Bottom</span><span class="swatch" style="background:${COLOR_HEX[o.bottom.color]}"></span><span>${o.bottom.name}</span></div>
-          <div class="piece-row"><span class="piece-role">Boots</span><span class="swatch" style="background:${COLOR_HEX[o.shoe.color]}"></span><span>${o.shoe.name}</span></div>
+          ${o.layer ? pieceRow("Layer", o.layer) : ""}
+          ${pieceRow("Top", o.top)}
+          ${pieceRow("Bottom", o.bottom)}
+          ${pieceRow("Boots", o.shoe)}
         </div>
         ${notes ? `<div class="outfit-note">${notes}</div>` : ""}
       `;
+
+      card.querySelectorAll(".exclude-btn").forEach(btn => {
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          const id = btn.dataset.id;
+          if (!excludedIds.includes(id)) excludedIds.push(id);
+          renderExcludedBar();
+          renderOutfitResults();
+        };
+      });
 
       card.querySelector(".star-btn").onclick = () => {
         const idx = savedOutfits.findIndex(s => s.sig === o.sig);
@@ -1061,7 +1175,7 @@
 
       if (shuffledSingle) {
         sub.textContent = "Shuffled 1 ready-to-wear outfit:";
-        grid.appendChild(createOutfitCard(shuffledSingle));
+        grid.appendChild(createOutfitCard(shuffledSingle, true));
         return;
       }
 
@@ -1079,11 +1193,11 @@
       }
 
       if (outfits.length === 0) {
-        grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">No outfits match that item + weather filter. Try switching Weather to "All Weather".</div>`;
+        grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">No outfits match that item + filters. Try clearing Hidden items or switching Weather to "All Weather".</div>`;
         return;
       }
 
-      outfits.slice(0, 48).forEach(o => grid.appendChild(createOutfitCard(o)));
+      outfits.slice(0, 48).forEach(o => grid.appendChild(createOutfitCard(o, true)));
     }
 
     function renderSaved() {
